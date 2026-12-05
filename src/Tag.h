@@ -10,6 +10,7 @@
 #define __PG_WALL__Tag__
 
 #include "ofMain.h"
+#include <tuple>
 
 template <class C> //TagCategory user defined
 class Tag{
@@ -26,7 +27,7 @@ public:
 	}
 
 	bool operator< (const Tag& o ) const {
-		return tag < o.tag;
+		return std::tie(tag, category) < std::tie(o.tag, o.category);
 	}
 
 	inline bool operator == (const Tag& o) const{

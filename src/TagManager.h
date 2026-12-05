@@ -11,6 +11,8 @@
 
 #include "ofMain.h"
 #include "TagStorage.h"
+#include <algorithm>
+#include <random>
 
 
 template <class C> //C : TagCategory
@@ -19,23 +21,15 @@ class TagManager{
 public:
 
 	TagManager(int numCategories){
-		for( C i = (C)0; i < numCategories; i = (C)(i+1) ){
-			tagSystems[i] = new TagStorage<C>();
+		for(int i = 0; i < numCategories; ++i){
+			tagSystems.emplace(static_cast<C>(i), TagStorage<C>{});
 		}
 	}
 
 	vector<string> getObjectsWithTagInTagCategory(const string & tag,
 												  C category,
 												  int limitTo = 0){
-		if (limitTo == 0) return tagSystems[category]->getObjectIDsTaggedWith(Tag<C>(tag, category));
-		else{
-			const vector<string> & v = tagSystems[category]->getObjectIDsTaggedWith(Tag<C>(tag, category));
-			vector<string>::const_iterator first = v.begin();
-			vector<string>::const_iterator last = v.begin() + MIN(limitTo, v.size());
-			vector<string> newVec(first, last);
-			return newVec;
-		}
-
+		return getObjectsWithTag(Tag<C>(tag, category), limitTo);
 	}
 
 
@@ -43,91 +37,76 @@ public:
 									 int limitTo = 0,
 									 bool shuffled = false){
 
-		auto rng = std::default_random_engine {};
-		vector<string> res;
-
-		if (limitTo == 0){
-			res =  tagSystems[tag.category]->getObjectIDsTaggedWith(tag);
-			if(shuffled){
-				std::shuffle(res.begin(), res.end(), rng);
-			}
-			return res;
-		}else{
-			res = tagSystems[tag.category]->getObjectIDsTaggedWith(tag);
-			if(shuffled){
-				std::shuffle(res.begin(), res.end(), rng);
-			}
-			vector<string>::const_iterator first = res.begin();
-			vector<string>::const_iterator last = res.begin() + MIN(limitTo, res.size());
-			vector<string> newVec(first, last);
-			return newVec;
+		const auto storage = tagSystems.find(tag.category);
+		if(storage == tagSystems.end()){
+			return {};
 		}
+		const auto & objects = storage->second.getObjectIDsTaggedWith(tag);
+		const auto resultCount = limitTo > 0
+			? std::min(static_cast<vector<string>::size_type>(limitTo), objects.size())
+			: objects.size();
+		if(shuffled && objects.size() > 1){
+			static thread_local std::mt19937 rng{std::random_device{}()};
+			auto result = objects;
+			std::shuffle(result.begin(), result.end(), rng);
+			result.resize(resultCount);
+			return result;
+		}
+		return vector<string>(objects.begin(), objects.begin() + resultCount);
 	}
 
 
 	void addTagForObjectInCategory(const string & objectID, const string & tag, C category){
-		if(tag.size()){
-			vector<Tag<C>> v;
-			v.push_back(Tag<C>(tag, category));
-			tagSystems[category]->addTagsForObject(objectID, v);
-		}
+		addTagForObject(objectID, Tag<C>(tag, category));
 	}
 
 	void addTagsForObject(const string & objectID, const vector<Tag<C>> & tags){
-		if(tags.size()){
-			tagSystems[tags[0].category]->addTagsForObject(objectID, tags);
+		for(const auto & tag : tags){
+			storeTagForObject(objectID, tag);
 		}
 	}
 
 	void addTagForObject(const string & objectID, const Tag<C> & tag){
-		if(tag.tag.size()){
-			vector<Tag<C>> v;
-			v.push_back(tag);
-			tagSystems[tag.category]->addTagsForObject(objectID, v);
+		if(!tag.tag.empty()){
+			storeTagForObject(objectID, tag);
 		}
 	}
 
 	void printStats(vector<string> orderedCategoryNames){
-		typename map <C, TagStorage<C>* >::iterator it = tagSystems.begin();
-		int c = 0;
-		while( it != tagSystems.end() ){
-			string catName;
-			if(c < orderedCategoryNames.size()) catName = orderedCategoryNames[c];
-			it->second->printStats(catName);
-			++it;
-			c++;
+		vector<string>::size_type c = 0;
+		for(auto & entry : tagSystems){
+			const string catName = c < orderedCategoryNames.size() ? orderedCategoryNames[c] : string{};
+			entry.second.printStats(catName);
+			++c;
 		}
 	}
 
 	void printObjectsForTagLists(vector<string> orderedCategoryNames, bool fullObjectList = false){
-		typename map <C, TagStorage<C>* >::iterator it = tagSystems.begin();
-		int c = 0;
-		while( it != tagSystems.end() ){
-			string catName;
-			if(c < orderedCategoryNames.size()) catName = orderedCategoryNames[c];
-			it->second->printObjectsForTagList(catName, !fullObjectList);
-			++it;
-			c++;
+		vector<string>::size_type c = 0;
+		for(auto & entry : tagSystems){
+			const string catName = c < orderedCategoryNames.size() ? orderedCategoryNames[c] : string{};
+			entry.second.printObjectsForTagList(catName, !fullObjectList);
+			++c;
 		}
 	}
 
 	void removeObjects(const vector<string> & objectIDsToRemove){
 
-		typename map <C, TagStorage<C>* >::iterator it = tagSystems.begin();
-		while( it != tagSystems.end() ){
-
-			TagStorage<C> & tagStorage = *it->second;
-			tagStorage.removeObjects(objectIDsToRemove);
-			++it;
+		for(auto & entry : tagSystems){
+			entry.second.removeObjects(objectIDsToRemove);
 		}
 	}
 
 private:
 
-	//tags
-	map<C, TagStorage<C>* > tagSystems;
+	void storeTagForObject(const string & objectID, const Tag<C> & tag){
+		const auto storage = tagSystems.find(tag.category);
+		if(storage != tagSystems.end()){
+			storage->second.addTagForObject(objectID, tag);
+		}
+	}
 
-	vector<string> emptyVector;	//to return an empty vector reference when needed
+	map<C, TagStorage<C>> tagSystems;
 };
 
 #endif /* defined(__BaseApp__CMSTagManager__) */

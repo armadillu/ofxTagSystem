@@ -23,7 +23,7 @@ public:
 	void keyPressed(int key){};
 	void keyReleased(int key){};
 
-	TagManager<TAG_CATEGORIES> * tm = new TagManager<TAG_CATEGORIES>(NUM_TAG_CATEGORIES);
+	TagManager<TAG_CATEGORIES> tm{NUM_TAG_CATEGORIES};
 
 
 };
